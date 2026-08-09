@@ -48,9 +48,13 @@ Out of scope for the fast portfolio refresh:
 | File | Contract boundary | Coverage role |
 |---|---|---|
 | `generator-behavior-contracts.test.ts` | public generator and combinator domain behavior | primitive/container/config/combinator examples from `generator.test.ts`, `generator.config.test.ts`, `combinator.test.ts`; float/string/lazy/recursive/large-tuple contracts |
+| `generator-constraint-preservation.test.ts` | shrink traversal for transformed and dependent generator constraints | Python-suite-inspired preservation sweep for mapped/filtered primitives, strings, containers, dictionaries, chain, and flatMap |
 | `generator-config-regressions.test.ts` | config-form dictionary shrink regressions | dict key/value/membership shrink cases from `generator.config.test.ts` |
 | `generator-shrink-reachability.test.ts` | direct shrink-axis reachability for dependent generators | chain/accumulate, set-subset, and noShrink/flatMap topology regressions from `generator.test.ts` |
+| `generator-shrink-tree-compatibility.test.ts` | exact public generator shrink-tree fixture shapes | selected integer, tuple, string, and array root/direct-child compatibility checks |
+| `dependent-generator-replay-contracts.test.ts` | replay and distinctness for dependent generator traces | flatMap, chain, and chainTuple seed replay with dependent-domain validity checks |
 | `property-runner-contracts.test.ts` | replay, shrink reporting, shrink-domain preservation, time budgets, option validation, frontier profile execution | seed/shrink/time-budget/frontier pieces from `property.test.ts` and generator regressions |
+| `property-api-composition-contracts.test.ts` | composition of deterministic witnesses, config, and generated runs | examples/matrices remain separate from generated budgets; latest config wins; deterministic failures stop at their boundary |
 | `property-api-illustrations.test.ts` | readable `Property.example` and `forAll` API witnesses | basic return/void callback examples from `property.test.ts` |
 | `property-shrink-regressions.test.ts` | named property shrink and nested failure regressions | shrink, nested shrink, and fastcheck-style cases from `property.test.ts` |
 | `property-reporting-contracts.test.ts` | batch config equivalence, lifecycle hooks, output/error config, summaries, stat assertions, context isolation | `property.config.test.ts`, `property.classification.test.ts` |
@@ -216,3 +220,9 @@ preserved, prefer `regressions`.
   original file. Subsumption is a separate review step.
 - Distribution checks should be bounded smoke/contracts with loose statistical
   assertions, not claims of exact probability.
+- Constraint preservation and shrink existence are different claims. A root at
+  the minimum or a heavily filtered root can have no useful shrink children and
+  still satisfy the preservation contract.
+- Dependent generator replay is expensive because it compares values and shrink
+  prefixes across generated seeds. Keep it on a named fast-profile budget rather
+  than borrowing broader seed-replay settings.
