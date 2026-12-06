@@ -24,6 +24,21 @@ function expectIntegerInRange(value: number, min: number, max: number): void {
     expect(value).toBeLessThanOrEqual(max)
 }
 
+type ImpossibleDistinctContainerCase = {
+    name: string
+    create: () => ReturnType<typeof Gen.set> | ReturnType<typeof Gen.dict<number>>
+}
+
+const impossibleDistinctContainerCases: ImpossibleDistinctContainerCase[] = [
+    { name: 'set with a constant element', create: () => Gen.set(Gen.just(1), 2, 2) },
+    { name: 'dictionary with a constant key', create: () => Gen.dict(Gen.just('same'), Gen.just(1), 2, 2) },
+]
+
+const dictionaryCollisionCases = [
+    { minSize: 2, keys: ['a', 'b'] },
+    { minSize: 3, keys: ['a', 'b', 'c'] },
+]
+
 describe('generator constraint preservation', () => {
     it('mapped and filtered integer shrink trees preserve their transformed domains', () => {
         const additiveOffset = 10
@@ -163,20 +178,20 @@ describe('generator constraint preservation', () => {
         expectShrinkTreeValues(root, value => value.length === 3)
     })
 
-    it('set and dictionary generation reject impossible distinct cardinalities', () => {
-        const fixedRandom = new Random('distinct-cardinality')
+    it('unique containers reject impossible cardinalities instead of silently weakening their domain', () => {
+        const property = new Property((testCase: ImpossibleDistinctContainerCase) => {
+            expect(() => testCase.create().generate(new Random())).toThrow(GenerationError)
+        })
 
-        expect(() => Gen.set(Gen.just(1), 2, 2).generate(fixedRandom)).toThrow(GenerationError)
-        expect(() => Gen.dict(Gen.just('same'), Gen.just(1), 2, 2).generate(fixedRandom)).toThrow(GenerationError)
+        property.matrix(impossibleDistinctContainerCases)
+
+        property
+            .setConfig({ numRuns: RUNS.smoke })
+            .forAll(Gen.elementOf(...impossibleDistinctContainerCases))
     })
 
     it('dictionary key shrinking never collapses a bounded dictionary below its minimum size', () => {
-        const cases = [
-            { minSize: 2, keys: ['a', 'b'] },
-            { minSize: 3, keys: ['a', 'b', 'c'] },
-        ]
-
-        const property = new Property((testCase: (typeof cases)[number]) => {
+        const property = new Property((testCase: (typeof dictionaryCollisionCases)[number]) => {
             const pairShrinkables = testCase.keys.map((key, index) => {
                 const shrinkableKey = index === 0
                     ? new Shrinkable(key)
@@ -187,7 +202,11 @@ describe('generator constraint preservation', () => {
             expectShrinkTreeValues(root, value => Object.keys(value).length >= testCase.minSize)
         })
 
-        property.matrix(cases)
+        property.matrix(dictionaryCollisionCases)
+
+        property
+            .setConfig({ numRuns: RUNS.smoke })
+            .forAll(Gen.elementOf(...dictionaryCollisionCases))
     })
 
     it('dependent chain and flatMap shrink trees preserve cross-value constraints', () => {
