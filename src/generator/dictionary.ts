@@ -1,5 +1,6 @@
 import { ArbiContainer, Generator } from '../Generator'
 import { Shrinkable } from '../Shrinkable'
+import { generateDistinct } from './distinct'
 import { Dictionary, shrinkableDictionary } from '../shrinker/dictionary'
 
 const DEFAULT_MIN_SIZE = 0
@@ -55,17 +56,8 @@ export function DictionaryGen<T>(
     return new ArbiContainer<Dictionary<T>>(
         rand => {
             const size = rand.interval(resolvedMinSize, resolvedMaxSize)
-            // Collect [Shrinkable<string>, Shrinkable<T>] pairs, keeping both
-            // shrink trees so the shrinker can shrink keys and values independently.
-            const pairs: Array<[Shrinkable<string>, Shrinkable<T>]> = []
-            const seenKeys = new Set<string>()
-            while (pairs.length < size) {
-                const keyShr = resolvedKeyGen.generate(rand)
-                if (!seenKeys.has(keyShr.value)) {
-                    seenKeys.add(keyShr.value)
-                    pairs.push([keyShr, resolvedElemGen.generate(rand)])
-                }
-            }
+            const keys = generateDistinct(rand, resolvedKeyGen, size, value => value, 'dictionary keys')
+            const pairs = keys.map(key => [key, resolvedElemGen.generate(rand)] as [Shrinkable<string>, Shrinkable<T>])
             return shrinkableDictionary(pairs, resolvedMinSize)
         },
         resolvedMinSize,

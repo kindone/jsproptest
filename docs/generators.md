@@ -14,9 +14,9 @@ Generators are the foundation of property-based testing in `jsproptest`. They ar
 | `Gen.ascii()`             | Generates single ASCII characters (code 0-127).                 | -                                                  | `Gen.ascii()`                                         |
 | `Gen.unicode()`           | Generates single Unicode characters.                            | -                                                  | `Gen.unicode()`                                       |
 | `Gen.printableAscii()`    | Generates single printable ASCII characters.                    | -                                                  | `Gen.printableAscii()`                                |
-| `Gen.string(minL, maxL)`  | Generates strings (defaults to ASCII).                          | `minLength` (def: 0), `maxLength` (def: 10)        | `Gen.string(0, 5)`                                    |
+| `Gen.string(minL, maxL)`  | Generates strings (defaults to ASCII).                          | UTF-16 `minLength` (def: 0), `maxLength` (def: 10) | `Gen.string(0, 5)`                                    |
 | `Gen.asciiString(...)`    | Generates strings containing only ASCII chars (0-127).          | `minLength` (def: 0), `maxLength` (def: 10)        | `Gen.asciiString(1, 8)`                               |
-| `Gen.unicodeString(...)`  | Generates strings containing Unicode chars.                     | `minLength` (def: 0), `maxLength` (def: 10)        | `Gen.unicodeString(1, 8)`                             |
+| `Gen.unicodeString(...)`  | Generates strings containing Unicode chars.                     | UTF-16 `minLength` (def: 0), `maxLength` (def: 10) | `Gen.unicodeString(1, 8)`                             |
 | `Gen.printableAsciiString(...)` | Generates strings containing only printable ASCII chars.  | `minLength` (def: 0), `maxLength` (def: 10)        | `Gen.printableAsciiString(5, 5)`                      |
 | **Containers**            |                                                                 |                                                    |                                                       |
 | `Gen.array(elem, minL, maxL)` | Generates arrays with elements from `elem` (positional form). | `elementGen`, `minLength` (def: 0), `maxLength` (def: 20) | `Gen.array(Gen.boolean(), 2, 4)`                      |

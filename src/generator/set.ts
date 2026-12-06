@@ -1,5 +1,5 @@
 import { ArbiContainer, Generator } from '../Generator'
-import { Shrinkable } from '../Shrinkable'
+import { generateDistinct } from './distinct'
 import { shrinkableSet } from '../shrinker/set'
 
 const DEFAULT_MIN_SIZE = 0
@@ -48,20 +48,8 @@ export function SetGen<T>(
 
     return new ArbiContainer<Set<T>>(
         rand => {
-            // Determine the target size for the set randomly within the specified range.
             const size = rand.interval(resolvedMinSize, resolvedMaxSize)
-            const array: Array<Shrinkable<T>> = []
-            const valueSet: Set<T> = new Set([])
-            // Keep generating elements until the set reaches the target size.
-            // Ensures uniqueness by checking if the value already exists in valueSet.
-            while (array.length < size) {
-                const shr = resolvedElemGen.generate(rand)
-                if (!valueSet.has(shr.value)) {
-                    array.push(shr)
-                    valueSet.add(shr.value)
-                }
-            }
-            // Create a shrinkable set from the generated unique elements.
+            const array = generateDistinct(rand, resolvedElemGen, size, value => value, 'set elements')
             return shrinkableSet(array, resolvedMinSize)
         },
         resolvedMinSize,

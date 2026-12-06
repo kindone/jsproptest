@@ -2,39 +2,51 @@ import { Shrinkable } from '../Shrinkable'
 import { shrinkElementWise } from './array'
 import { binarySearchShrinkable } from './integer'
 
+function utf16Width(codepoint: number): number {
+    return codepoint >= 0x10000 ? 2 : 1
+}
+
+function utf16Length(codepoints: Array<Shrinkable<number>>): number {
+    return codepoints.reduce((length, codepoint) => length + utf16Width(codepoint.value), 0)
+}
+
 /**
- * Creates a Shrinkable for strings based on an array of shrinkable UTF-16 codepoints.
- * This shrinker first attempts to reduce the length of the string (in bytes),
- * then shrinks the individual codepoints themselves.
+ * Creates a Shrinkable for strings based on an array of shrinkable Unicode code points.
+ * Sizes are measured in JavaScript UTF-16 code units, matching `string.length`.
  *
- * @param codepoints An array of Shrinkable numbers representing the UTF-16 codepoints.
- * @param minSize The minimum allowed size of the string in bytes.
+ * @param codepoints An array of Shrinkable Unicode code points.
+ * @param minSize The minimum allowed UTF-16 code-unit length.
+ * @param maxSize The maximum allowed UTF-16 code-unit length.
  * @returns A Shrinkable string.
  */
-export function shrinkableString(codepoints: Array<Shrinkable<number>>, minSize: number): Shrinkable<string> {
-    const size = codepoints.length
-    const rangeShrinkable = binarySearchShrinkable(size - minSize).map(s => s + minSize)
+export function shrinkableString(
+    codepoints: Array<Shrinkable<number>>,
+    minSize: number,
+    maxSize: number = Number.MAX_SAFE_INTEGER
+): Shrinkable<string> {
+    const size = utf16Length(codepoints)
+    if (size < minSize || size > maxSize) throw new Error('string root is outside the declared UTF-16 length range')
 
-    // Shrink the size (in bytes) of the string first
-    let shrinkableArr = rangeShrinkable.map(newSize => {
-        if (newSize === 0) return []
-        else {
-            let curSize = 0
-            let i = 0
-            // Calculate the number of codepoints needed to reach `newSize` bytes.
-            // Codepoints >= 0x10000 (surrogate pairs) count as 2 bytes.
-            for (; i < codepoints.length && curSize < newSize; i++) {
-                if (codepoints[i].value >= 0x10000) {
-                    curSize += 2
-                } else {
-                    curSize += 1
-                }
+    const isWithinBounds = (value: Array<Shrinkable<number>>) => {
+        const length = utf16Length(value)
+        return length >= minSize && length <= maxSize
+    }
+
+    const rangeShrinkable = binarySearchShrinkable(size - minSize).map(offset => offset + minSize)
+    let shrinkableArr = rangeShrinkable
+        .map(targetSize => {
+            let currentSize = 0
+            let end = 0
+            while (end < codepoints.length) {
+                const nextSize = currentSize + utf16Width(codepoints[end].value)
+                if (nextSize > targetSize) break
+                currentSize = nextSize
+                end++
             }
-            // Slice the array, adjusting index if the last codepoint pushed us over the size limit.
-            return codepoints.slice(0, curSize <= newSize ? i : i - 1)
-        }
-    })
+            return codepoints.slice(0, end)
+        })
+        .filter(isWithinBounds)
 
-    shrinkableArr = shrinkableArr.andThen(parent => shrinkElementWise(parent, 0, 0))
+    shrinkableArr = shrinkableArr.andThen(parent => shrinkElementWise(parent, 0, 0)).filter(isWithinBounds)
     return shrinkableArr.map(theArr => String.fromCodePoint(...theArr.map(shr => shr.value)))
 }

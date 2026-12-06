@@ -1,4 +1,5 @@
 import { ArbiContainer, Generator } from '../Generator'
+import { Random } from '../Random'
 import { Shrinkable } from '../Shrinkable'
 import { shrinkableString } from '../shrinker/string'
 import { interval } from './integer'
@@ -25,6 +26,36 @@ export const UnicodeCharGen = interval(1, 0xd7ff + (0x10ffff - 0xe000 + 1)).map(
 
 const DEFAULT_MIN_SIZE = 0
 const DEFAULT_MAX_SIZE = 20
+const MAX_STRING_GENERATION_ATTEMPTS = 1024
+
+function utf16Width(codepoint: number): number {
+    return codepoint >= 0x10000 ? 2 : 1
+}
+
+function generateCodepoints(
+    rand: Random,
+    charGen: Generator<number>,
+    minSize: number,
+    maxSize: number
+): Array<Shrinkable<number>> {
+    for (let targetAttempt = 0; targetAttempt < MAX_STRING_GENERATION_ATTEMPTS; targetAttempt++) {
+        const targetSize = rand.interval(minSize, maxSize)
+        const codepoints: Array<Shrinkable<number>> = []
+        let size = 0
+
+        for (let characterAttempt = 0; characterAttempt < MAX_STRING_GENERATION_ATTEMPTS && size < targetSize; characterAttempt++) {
+            const codepoint = charGen.generate(rand)
+            const nextSize = size + utf16Width(codepoint.value)
+            if (nextSize > targetSize) continue
+            codepoints.push(codepoint)
+            size = nextSize
+        }
+
+        if (size === targetSize) return codepoints
+    }
+
+    throw new Error(`unable to generate a string within UTF-16 length range [${minSize}, ${maxSize}]`)
+}
 
 /**
  * Configuration for {@link StringGen}.
@@ -38,9 +69,9 @@ const DEFAULT_MAX_SIZE = 20
  * ```
  */
 export interface StringGenConfig {
-    /** Minimum string length. Default: 0. */
+    /** Minimum UTF-16 code-unit length. Default: 0. */
     minSize?: number
-    /** Maximum string length. Default: 20. */
+    /** Maximum UTF-16 code-unit length. Default: 20. */
     maxSize?: number
     /** Character code generator. Default: `ASCIICharGen` (1–127). */
     charGen?: Generator<number>
@@ -74,11 +105,8 @@ export function StringGen(
 
     return new ArbiContainer<string>(
         rand => {
-            const size = rand.interval(resolvedMinSize, resolvedMaxSize)
-            const array: Array<Shrinkable<number>> = []
-            for (let i = 0; i < size; i++) array.push(resolvedCharGen.generate(rand))
-
-            return shrinkableString(array, resolvedMinSize)
+            const codepoints = generateCodepoints(rand, resolvedCharGen, resolvedMinSize, resolvedMaxSize)
+            return shrinkableString(codepoints, resolvedMinSize, resolvedMaxSize)
         },
         resolvedMinSize,
         resolvedMaxSize

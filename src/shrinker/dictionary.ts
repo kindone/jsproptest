@@ -42,15 +42,14 @@ export function shrinkableDictionary<T>(
     // elementWise    = true  → shrink key+value at every membership node (via concat)
     const shrinkableArr = shrinkableArray(pairShrinkables, minSize, true, true)
 
-    // Convert Array<[string, T]> → Dictionary<T>.
-    // If key shrinking produces a duplicate key, the later pair's value wins;
-    // the dict will have fewer entries than before, but the property still
-    // fails / holds correctly (a smaller dict is always a valid shrink candidate).
+    // Convert Array<[string, T]> → Dictionary<T>. Key shrinking can collide
+    // with another retained key, so filter converted candidates by public
+    // dictionary cardinality rather than letting object assignment erase entries.
     return shrinkableArr.map(arr => {
         const dict: Dictionary<T> = {}
         for (const [key, value] of arr) {
             dict[key] = value
         }
         return dict
-    })
+    }).filter(dict => Object.keys(dict).length >= minSize)
 }

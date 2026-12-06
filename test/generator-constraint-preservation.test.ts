@@ -11,9 +11,12 @@
  * walks bounded public shrink streams and checks every visited value.
  */
 
-import { Gen, Property, Random } from '../src'
+import { Gen, Property, Random, Shrinkable, Stream } from '../src'
 import { expectShrinkTreeValues, seedGen, seededRandom } from './helpers'
 import { DOMAINS, RUNS, SAMPLES, SIZES } from './run-config'
+import { GenerationError } from '../src/util/error'
+import { shrinkableDictionary } from '../src/shrinker/dictionary'
+import { shrinkableString } from '../src/shrinker/string'
 
 function expectIntegerInRange(value: number, min: number, max: number): void {
     expect(Number.isInteger(value)).toBe(true)
@@ -55,6 +58,7 @@ describe('generator constraint preservation', () => {
 
     it('string and collection shrink trees preserve size and element constraints', () => {
         const printable = Gen.printableAsciiString(SIZES.fixedPair.min, SIZES.emptyToSmall.max)
+        const unicode = Gen.unicodeString(SIZES.fixedPair.min, SIZES.emptyToSmall.max)
         const arrays = Gen.array({
             elemGen: Gen.interval(DOMAINS.narrowElement.min, DOMAINS.narrowElement.max),
             minSize: SIZES.fixedPair.min,
@@ -79,7 +83,18 @@ describe('generator constraint preservation', () => {
                 )
             })
 
-            expectShrinkTreeValues(arrays.generate(seededRandom(seed + 1)), values => {
+            expectShrinkTreeValues(unicode.generate(seededRandom(seed + 1)), value => {
+                return (
+                    value.length >= SIZES.fixedPair.min &&
+                    value.length <= SIZES.emptyToSmall.max &&
+                    [...value].every(char => {
+                        const code = char.codePointAt(0)!
+                        return code >= DOMAINS.unicodeCode.min && code <= DOMAINS.unicodeCode.max
+                    })
+                )
+            })
+
+            expectShrinkTreeValues(arrays.generate(seededRandom(seed + 2)), values => {
                 return (
                     values.length >= SIZES.fixedPair.min &&
                     values.length <= SIZES.emptyToSmall.max &&
@@ -87,7 +102,7 @@ describe('generator constraint preservation', () => {
                 )
             })
 
-            expectShrinkTreeValues(dictionaries.generate(seededRandom(seed + 2)), dict => {
+            expectShrinkTreeValues(dictionaries.generate(seededRandom(seed + 3)), dict => {
                 const entries = Object.entries(dict)
                 return (
                     entries.length >= 1 &&
@@ -109,6 +124,70 @@ describe('generator constraint preservation', () => {
         property
             .setConfig({ numRuns: RUNS.smoke })
             .forAll(seedGen)
+    })
+
+    it('Unicode supplementary characters preserve UTF-16 length bounds through every shrink', () => {
+        const emoji = 0x1f600
+        const cases = [
+            { minSize: 1, maxSize: 3, codepoints: [emoji, 0x61] },
+            { minSize: 2, maxSize: 4, codepoints: [emoji, emoji] },
+            { minSize: 3, maxSize: 5, codepoints: [emoji, 0x61, emoji] },
+        ]
+
+        const property = new Property((testCase: (typeof cases)[number]) => {
+            const root = shrinkableString(
+                testCase.codepoints.map(codepoint => new Shrinkable(codepoint)),
+                testCase.minSize,
+                testCase.maxSize
+            )
+            expectShrinkTreeValues(
+                root,
+                value => value.length >= testCase.minSize && value.length <= testCase.maxSize
+            )
+        })
+
+        property.matrix(cases)
+    })
+
+    it('Unicode generation completes an odd UTF-16 length with a BMP character', () => {
+        const encodedEmoji = 0x1f600 - 0x800
+        const codepoints = [encodedEmoji, 0x61]
+        const random = {
+            interval: () => 3,
+            intInterval: () => codepoints.shift()!,
+        } as unknown as Random
+
+        const root = Gen.unicodeString(3, 3).generate(random)
+        expect(root.value.length).toBe(3)
+        expect([...root.value].map(char => char.codePointAt(0))).toEqual([0x1f600, 0x61])
+        expectShrinkTreeValues(root, value => value.length === 3)
+    })
+
+    it('set and dictionary generation reject impossible distinct cardinalities', () => {
+        const fixedRandom = new Random('distinct-cardinality')
+
+        expect(() => Gen.set(Gen.just(1), 2, 2).generate(fixedRandom)).toThrow(GenerationError)
+        expect(() => Gen.dict(Gen.just('same'), Gen.just(1), 2, 2).generate(fixedRandom)).toThrow(GenerationError)
+    })
+
+    it('dictionary key shrinking never collapses a bounded dictionary below its minimum size', () => {
+        const cases = [
+            { minSize: 2, keys: ['a', 'b'] },
+            { minSize: 3, keys: ['a', 'b', 'c'] },
+        ]
+
+        const property = new Property((testCase: (typeof cases)[number]) => {
+            const pairShrinkables = testCase.keys.map((key, index) => {
+                const shrinkableKey = index === 0
+                    ? new Shrinkable(key)
+                    : new Shrinkable(key, () => Stream.one(new Shrinkable(testCase.keys[0])))
+                return [shrinkableKey, new Shrinkable(index)] as [Shrinkable<string>, Shrinkable<number>]
+            })
+            const root = shrinkableDictionary(pairShrinkables, testCase.minSize)
+            expectShrinkTreeValues(root, value => Object.keys(value).length >= testCase.minSize)
+        })
+
+        property.matrix(cases)
     })
 
     it('dependent chain and flatMap shrink trees preserve cross-value constraints', () => {
