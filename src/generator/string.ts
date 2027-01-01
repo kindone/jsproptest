@@ -42,11 +42,15 @@ function generateCodepoints(
         const targetSize = rand.interval(minSize, maxSize)
         const codepoints: Array<Shrinkable<number>> = []
         let size = 0
+        let rejected = 0
 
-        for (let characterAttempt = 0; characterAttempt < MAX_STRING_GENERATION_ATTEMPTS && size < targetSize; characterAttempt++) {
+        while (size < targetSize && rejected < MAX_STRING_GENERATION_ATTEMPTS) {
             const codepoint = charGen.generate(rand)
             const nextSize = size + utf16Width(codepoint.value)
-            if (nextSize > targetSize) continue
+            if (nextSize > targetSize) {
+                rejected++
+                continue
+            }
             codepoints.push(codepoint)
             size = nextSize
         }
