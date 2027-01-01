@@ -15,17 +15,22 @@ export function generateDistinct<T, Identity>(
 ): Array<Shrinkable<T>> {
     const values: Array<Shrinkable<T>> = []
     const identities = new Set<Identity>()
+    let duplicates = 0
 
-    for (let attempts = 0; attempts < MAX_DISTINCT_GENERATION_ATTEMPTS && values.length < targetSize; attempts++) {
+    while (values.length < targetSize && duplicates < MAX_DISTINCT_GENERATION_ATTEMPTS) {
         const candidate = generator.generate(rand)
-        if (identities.has(identity(candidate.value))) continue
+        if (identities.has(identity(candidate.value))) {
+            duplicates++
+            continue
+        }
+        duplicates = 0
         identities.add(identity(candidate.value))
         values.push(candidate)
     }
 
     if (values.length !== targetSize) {
         throw new GenerationError(
-            `could not generate ${targetSize} distinct ${description} after ${MAX_DISTINCT_GENERATION_ATTEMPTS} attempts; found ${values.length}`
+            `could not generate ${targetSize} distinct ${description} after ${MAX_DISTINCT_GENERATION_ATTEMPTS} duplicates in a row; found ${values.length}`
         )
     }
 

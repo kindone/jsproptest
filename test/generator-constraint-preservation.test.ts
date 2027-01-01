@@ -14,6 +14,7 @@
 import { Gen, Property, Random, Shrinkable, Stream } from '../src'
 import { expectShrinkTreeValues, seedGen, seededRandom } from './helpers'
 import { DOMAINS, RUNS, SAMPLES, SIZES } from './run-config'
+import { MAX_DISTINCT_GENERATION_ATTEMPTS } from '../src/generator/distinct'
 import { GenerationError } from '../src/util/error'
 import { shrinkableDictionary } from '../src/shrinker/dictionary'
 import { shrinkableString } from '../src/shrinker/string'
@@ -176,6 +177,24 @@ describe('generator constraint preservation', () => {
         expect(root.value.length).toBe(3)
         expect([...root.value].map(char => char.codePointAt(0))).toEqual([0x1f600, 0x61])
         expectShrinkTreeValues(root, value => value.length === 3)
+    })
+
+    it('accepted characters, elements and keys do not use up the retry limit', () => {
+        const size = MAX_DISTINCT_GENERATION_ATTEMPTS + 1
+
+        const text = Gen.asciiString(size, size).generate(seededRandom(42))
+        expect(text.value.length).toBe(size)
+
+        const set = Gen.set(Gen.interval(1, 2 * size), size, size).generate(seededRandom(42))
+        expect(set.value.size).toBe(size)
+
+        const dictionary = Gen.dict(Gen.asciiString(4, 4), Gen.just(1), size, size).generate(seededRandom(42))
+        expect(Object.keys(dictionary.value).length).toBe(size)
+    })
+
+    it('unique containers fill a large domain despite many duplicates', () => {
+        const root = Gen.set(Gen.interval(1, 6000), 5000, 5000).generate(seededRandom(42))
+        expect(root.value.size).toBe(5000)
     })
 
     it('unique containers reject impossible cardinalities instead of silently weakening their domain', () => {
